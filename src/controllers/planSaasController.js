@@ -250,10 +250,28 @@ export const activarAutomatico = async (req, res) => {
   }
 };
 
+// Mercado Pago responde 404 (no existe) o 403 ("The caller is not authorized")
+// cuando la suscripción es de otra cuenta, por ejemplo una creada con las
+// credenciales de prueba. En ese caso se apaga solo en nuestro sistema.
+const esDeOtraCuenta = (e) => e instanceof ErrorMercadoPago && [403, 404].includes(e.status);
+
 const sincronizarSuscripcion = async (empresa) => {
   const id = empresa.pagoAutomatico?.suscripcionId;
   if (!id) return empresa;
-  const s = await obtenerSuscripcion(id);
+  let s;
+  try {
+    s = await obtenerSuscripcion(id);
+  } catch (e) {
+    // La suscripción no existe en esta cuenta de Mercado Pago (por ejemplo,
+    // se creó con credenciales de prueba): se da por inactiva
+    if (esDeOtraCuenta(e)) {
+      empresa.pagoAutomatico.estado = "inactivo";
+      empresa.markModified("pagoAutomatico");
+      await empresa.save();
+      return empresa;
+    }
+    throw e;
+  }
   const estados = { authorized: "activo", pending: "pendiente", paused: "pausado", cancelled: "cancelado" };
   empresa.pagoAutomatico.estado = estados[s?.status] || empresa.pagoAutomatico.estado;
   empresa.pagoAutomatico.actualizadoEn = new Date();
@@ -277,7 +295,12 @@ export const cancelarAutomatico = async (req, res) => {
     const empresa = await empresaDelToken(req);
     const id = empresa.pagoAutomatico?.suscripcionId;
     if (!id) return res.status(400).json({ message: "No tienes pago automático activo" });
-    await cancelarSuscripcion(id);
+    try {
+      await cancelarSuscripcion(id);
+    } catch (e) {
+      // Si Mercado Pago no la encuentra (p. ej. era de prueba), igual se apaga acá
+      if (!esDeOtraCuenta(e)) throw e;
+    }
     empresa.pagoAutomatico.estado = "cancelado";
     empresa.pagoAutomatico.actualizadoEn = new Date();
     empresa.markModified("pagoAutomatico");
