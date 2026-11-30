@@ -319,7 +319,21 @@ export const getHorasDisponibles = async (req, res) => {
       ];
     }
 
-    if (!horariosDelDia.length) {
+    // Un día sin horario semanal puede tener horas extra creadas a mano
+    // (createReserva ya las acepta): en ese caso seguimos y se ofrecen solo
+    // las horas extra.
+    const tieneHorasExtraElDia =
+      !horariosDelDia.length &&
+      (await ExcepcionHorarioModel.exists({
+        barbero: barberoId,
+        tipo: "extra",
+        fecha: {
+          $gte: fechaConsulta.startOf("day").utc().toDate(),
+          $lte: fechaConsulta.endOf("day").utc().toDate(),
+        },
+      }));
+
+    if (!horariosDelDia.length && !tieneHorasExtraElDia) {
       return res.json({
         fecha,
         horas: [],
@@ -634,7 +648,10 @@ export const getHorasDisponibles = async (req, res) => {
       );
 
       if (!esPrivilegiado && inicio.isBefore(ahora)) return acc;
-      if (horasBloqueadas.includes(hora)) return acc;
+      // Si el admin creó una hora extra a esa misma hora, la hora extra manda
+      // (en "Gestión de horarios" se ve como Extra, no como bloqueada).
+      if (horasBloqueadas.includes(hora) && !horasExtraHabilitadas.has(hora))
+        return acc;
       if (
         mapaPermitidos[hora] &&
         !mapaPermitidos[hora].includes(servicioId) &&
@@ -644,7 +661,8 @@ export const getHorasDisponibles = async (req, res) => {
 
       if (
         barberoServicio.horasPermitidas?.length > 0 &&
-        !barberoServicio.horasPermitidas.includes(hora)
+        !barberoServicio.horasPermitidas.includes(hora) &&
+        !horasExtraHabilitadas.has(hora)
       )
         return acc;
 
@@ -675,7 +693,7 @@ export const getHorasDisponibles = async (req, res) => {
     return res.json({
       fecha,
       duracionServicio,
-      intervaloBase: horariosDelDia[0].duracionBloque,
+      intervaloBase: horariosDelDia[0]?.duracionBloque ?? null,
       horas,
       diasPermitidos: suscripcionActiva ? diasVisibilidadSuscripcion : diasPermitidos,
       esFeriado: trabajaFeriado, // 👈
