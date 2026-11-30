@@ -10,6 +10,7 @@ import {
   getDetalleFeriadoEmpresa,
 } from "../controllers/feriadoController.js";
 import { validarToken } from "../middlewares/validarToken.js";
+import { verificarSuperAdmin } from "../middlewares/verificarSuperAdmin.js";
 
 const router = Router();
 
@@ -27,6 +28,8 @@ router.patch("/empresa/toggle", validarToken, toggleFeriadoEmpresa);
 
 router.patch("/:id/toggle", validarToken, toggleFeriado);
 router.patch("/:id/comportamiento", validarToken, cambiarComportamientoFeriado);
-router.post("/cargar-chile", validarToken, cargarFeriadosChile);
+// Catálogo compartido por todos los negocios: solo el superadmin lo fuerza
+// (igual se carga solo todos los meses, ver cron/feriadosCron.js)
+router.post("/cargar-chile", verificarSuperAdmin, cargarFeriadosChile);
 
 export default router;

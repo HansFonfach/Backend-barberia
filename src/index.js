@@ -17,6 +17,7 @@ import { iniciarCronEntrenamientoPersonal } from "./cron/entrenamientoPersonalCr
 import { iniciarCronRecordatorioReservasMesa } from "./cron/recordatorioReservaMesaCron.js";
 import { iniciarCronCanchas } from "./cron/canchasCron.js";
 import { iniciarCronPruebaGratis } from "./cron/pruebaGratisCron.js";
+import { iniciarCronFeriados } from "./cron/feriadosCron.js";
 
 // Obtener el directorio actual
 const __filename = fileURLToPath(import.meta.url);
@@ -42,6 +43,7 @@ const startServer = async () => {
   iniciarCronRecordatorioReservasMesa();
   iniciarCronCanchas();
   iniciarCronPruebaGratis();
+  iniciarCronFeriados(); // feriados de Chile del año en curso y el siguiente
   recordatorioPagoCron.iniciar();
 
   recordatoriosJob.init();

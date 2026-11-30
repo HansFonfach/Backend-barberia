@@ -4,7 +4,7 @@ import feriadoEmpresaModel from "../models/feriadoEmpresa.model.js";
 import excepcionHorarioModel from "../models/excepcionHorario.model.js";
 import usuarioModel from "../models/usuario.model.js";
 import Reserva from "../models/reserva.model.js";
-import axios from "axios";
+import { cargarFeriadosDeAnio } from "../services/feriadosChile.js";
 import dayjs from "dayjs";
 import utc from "dayjs/plugin/utc.js";
 import timezone from "dayjs/plugin/timezone.js";
@@ -110,39 +110,22 @@ export const verificarFeriado = async (req, res) => {
   }
 };
 
-/** Cargar feriados desde API Nager.Date */
+/**
+ * Cargar feriados de Chile desde la API Nager.Date (solo superadmin).
+ * Año en ?anio= o en el body; por defecto el año en curso. Esto ya se hace
+ * solo todos los meses (cron/feriadosCron.js); queda para forzarlo a mano.
+ */
 export const cargarFeriadosChile = async (req, res) => {
   try {
-    const year = new Date().getFullYear();
-    const { data } = await axios.get(`https://date.nager.at/api/v3/PublicHolidays/${year}/CL`);
-
-    let cargados = 0;
-
-    for (const f of data) {
-      const fecha = new Date(`${f.date}T12:00:00.000Z`);
-      const nombre = f.localName;
-
-      const existe = await Feriado.findOne({ fecha });
-      if (existe) {
-        // Actualizar si ya existe
-        existe.nombre = nombre;
-        await existe.save();
-        continue;
-      }
-
-      await Feriado.create({
-        fecha,
-        nombre,
-        activo: true,
-      
-      });
-
-      cargados++;
+    const actual = new Date().getFullYear();
+    const anio = Number(req.query.anio || req.body?.anio || actual);
+    if (!Number.isInteger(anio) || anio < actual - 1 || anio > actual + 2) {
+      return res.status(400).json({ message: `Año inválido (entre ${actual - 1} y ${actual + 2})` });
     }
-
+    const r = await cargarFeriadosDeAnio(anio);
     res.json({
-      message: `Feriados cargados/actualizados: ${cargados}`,
-      total: cargados
+      message: `Feriados ${anio}: ${r.nuevos} nuevo(s), ${r.actualizados} actualizado(s)`,
+      ...r,
     });
   } catch (error) {
     console.error(error);
