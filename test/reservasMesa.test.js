@@ -89,6 +89,19 @@ test("fechas especiales: abrir un día cerrado y cerrar uno abierto", () => {
   assert.equal(cerrado.ok, false);
 });
 
+test("feriados: cerrados por defecto, se abren con una fecha especial", () => {
+  const FERIADO = VIERNES; // viernes normalmente abierto
+  const todas = ["19:00", "19:30", "20:00", "20:30", "21:00", "21:30", "22:00"];
+  assert.deepEqual(horasDeLlegada(config({ feriados: [FERIADO] }), FERIADO), []);
+  assert.deepEqual(horasDeLlegada(config({ feriados: [FERIADO], feriadosCerrados: false }), FERIADO), todas);
+  const abierto = config({
+    feriados: [FERIADO],
+    fechasEspeciales: [{ fecha: FERIADO, abierto: true, desde: "20:00", hasta: "20:30" }],
+  });
+  assert.deepEqual(horasDeLlegada(abierto, FERIADO), ["20:00", "20:30"]);
+  assert.deepEqual(horasDeLlegada(config({ feriados: [FERIADO] }), "2026-10-30"), todas); // otro viernes
+});
+
 test("validarFechaEspecial", () => {
   assert.equal(validarFechaEspecial("2026-12-14", { abierto: true, desde: "19:00", hasta: "23:00" }).datos.abierto, true);
   assert.ok(validarFechaEspecial("2026-12-14", { abierto: true, desde: "19:00" }).error);

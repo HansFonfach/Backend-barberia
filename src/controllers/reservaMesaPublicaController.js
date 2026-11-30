@@ -2,9 +2,10 @@
 // cliente necesita: horas disponibles (sin cupos ni datos de otras
 // reservas), crear su reserva y cancelarla con su link.
 import Empresa from "../models/empresa.model.js";
-import ConfiguracionReservasMesa from "../models/configuracionReservasMesa.model.js";
 import ReservaMesa from "../models/reservaMesa.model.js";
 import BloqueoReservaMesa from "../models/bloqueoReservaMesa.model.js";
+import { cargarConfigMesa } from "../services/reservasMesa/cargarConfigMesa.js";
+import { cerradoPorFeriado } from "../services/reservasMesa/fechasEspeciales.js";
 import {
   faltantesConfiguracion,
   horasDeLlegada,
@@ -66,7 +67,7 @@ export const info = async (req, res) => {
     const empresa = await empresaPublica(req.params.slug);
     if (!empresa) return noDisponible(res);
 
-    const config = await ConfiguracionReservasMesa.findOne({ empresa: empresa._id }).lean();
+    const config = await cargarConfigMesa(empresa._id);
     const activa = faltantesConfiguracion(config, CANAL_WEB).length === 0;
     const hoy = hoyChile();
     const hasta = activa ? sumarDias(hoy, config.anticipacionMaximaDias) : null;
@@ -94,9 +95,10 @@ export const info = async (req, res) => {
             fechasAbiertas: (config.fechasEspeciales || [])
               .filter((f) => f.abierto && f.fecha >= hoy && f.fecha <= hasta)
               .map((f) => f.fecha),
-            fechasCerradas: (config.fechasEspeciales || [])
-              .filter((f) => !f.abierto && f.fecha >= hoy && f.fecha <= hasta)
-              .map((f) => f.fecha),
+            fechasCerradas: [
+              ...(config.fechasEspeciales || []).filter((f) => !f.abierto).map((f) => f.fecha),
+              ...(config.feriados || []).filter((f) => cerradoPorFeriado(config, f)),
+            ].filter((f) => f >= hoy && f <= hasta),
             toleranciaMinutos: config.toleranciaMinutos,
             mensajePublico: config.mensajePublico,
             mensajeCumpleanos: config.mensajeCumpleanos,
@@ -129,7 +131,7 @@ export const disponibilidadPublica = async (req, res) => {
       return res.status(400).json({ message: "Indica fecha y cantidad de personas" });
     }
 
-    const config = await ConfiguracionReservasMesa.findOne({ empresa: empresa._id }).lean();
+    const config = await cargarConfigMesa(empresa._id);
     if (faltantesConfiguracion(config, CANAL_WEB).length) return noDisponible(res);
     if (personas > config.maxPersonasWeb) {
       return res.json({ horas: [], grupoGrande: true, maxPersonas: config.maxPersonasWeb });
@@ -189,7 +191,7 @@ export const reservarPublico = async (req, res) => {
     const empresa = await empresaPublica(req.params.slug);
     if (!empresa) return noDisponible(res);
 
-    const config = await ConfiguracionReservasMesa.findOne({ empresa: empresa._id }).lean();
+    const config = await cargarConfigMesa(empresa._id);
     const r = await crearReserva({
       empresaId: empresa._id,
       config,
@@ -284,7 +286,7 @@ export const infoCancelacion = async (req, res) => {
 
     const [empresa, config] = await Promise.all([
       Empresa.findById(reserva.empresa).select("nombre slug telefono redes").lean(),
-      ConfiguracionReservasMesa.findOne({ empresa: reserva.empresa }).lean(),
+      cargarConfigMesa(reserva.empresa),
     ]);
     const permitido = puedeCancelarCliente(reserva, config);
 
@@ -314,7 +316,7 @@ export const cancelarPublico = async (req, res) => {
 
     const [empresa, config] = await Promise.all([
       Empresa.findById(reserva.empresa).select("nombre slug telefono direccion redes").lean(),
-      ConfiguracionReservasMesa.findOne({ empresa: reserva.empresa }).lean(),
+      cargarConfigMesa(reserva.empresa),
     ]);
     const permitido = puedeCancelarCliente(reserva, config);
     if (!permitido.ok) return res.status(409).json({ message: permitido.motivo });
@@ -429,7 +431,7 @@ export const anotarListaEspera = async (req, res) => {
     if (req.body?.sitioWeb) return res.status(400).json({ message: "No se pudo procesar la solicitud" });
     const empresa = await empresaPublica(req.params.slug);
     if (!empresa) return noDisponible(res);
-    const config = await ConfiguracionReservasMesa.findOne({ empresa: empresa._id }).lean();
+    const config = await cargarConfigMesa(empresa._id);
     if (faltantesConfiguracion(config, CANAL_WEB).length || !config.listaEspera?.activa) {
       return res.status(404).json({ message: "La lista de espera no está disponible" });
     }

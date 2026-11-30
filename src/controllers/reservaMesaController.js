@@ -29,6 +29,7 @@ import { revisarListaEsperaEnSegundoPlano } from "../services/reservasMesa/lista
 import ListaEsperaMesa from "../models/listaEsperaMesa.model.js";
 import Feriado from "../models/feriados.js";
 import { estadoDelDia, validarFechaEspecial } from "../services/reservasMesa/fechasEspeciales.js";
+import { cargarConfigMesa } from "../services/reservasMesa/cargarConfigMesa.js";
 import dayjs from "dayjs";
 import {
   correoReservaCliente,
@@ -49,8 +50,8 @@ const permisosDe = (req, config) => ({
   forzar: esAdmin(req) || !!config?.permisosPersonal?.forzarSobrecupo,
 });
 
-const cargarConfig = (empresaId) =>
-  ConfiguracionReservasMesa.findOne({ empresa: empresaId }).lean();
+// Con las fechas de los feriados (para cerrarlos por defecto)
+const cargarConfig = (empresaId) => cargarConfigMesa(empresaId);
 
 const responderError = (res, r) => {
   const { ok, status, codigo, mensaje, ...extra } = r;

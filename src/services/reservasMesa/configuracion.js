@@ -17,6 +17,7 @@ const NOMBRES_DIA = ["domingo", "lunes", "martes", "miércoles", "jueves", "vier
 export const configuracionVacia = () => ({
   sectores: [],
   horario: NOMBRES_DIA.map((_, dia) => ({ dia, abierto: false, desde: null, hasta: null })),
+  feriadosCerrados: true,
   intervaloMinutos: null,
   duracionMinutos: null,
   anticipacionMinimaMinutos: null,
@@ -98,6 +99,9 @@ export const validarConfiguracion = (body = {}) => {
       hasta: abierto ? d.hasta : null,
     });
   }
+
+  // Feriados cerrados por defecto (se abren uno a uno con fechas especiales)
+  datos.feriadosCerrados = body.feriadosCerrados !== false;
 
   // ── Números ──
   const numeros = [

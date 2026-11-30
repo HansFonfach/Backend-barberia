@@ -13,7 +13,7 @@ import {
   sumarDias,
   franjasEntre,
 } from "./tiempo.js";
-import { fechaEspecialDe } from "./fechasEspeciales.js";
+import { fechaEspecialDe, cerradoPorFeriado } from "./fechasEspeciales.js";
 
 export const CANAL_PANEL = "panel";
 export const CANAL_WEB = "web";
@@ -56,11 +56,13 @@ export const faltantesConfiguracion = (config, canal = CANAL_PANEL) => {
 
 /**
  * Horas de llegada ("HH:mm") que se ofrecen un día, según horario e intervalo.
- * Una fecha especial (abrir un lunes puntual, cerrar un feriado) reemplaza
- * el horario semanal solo ese día.
+ * Una fecha especial (abrir un lunes puntual, cerrar un día) reemplaza el
+ * horario semanal solo ese día. Los feriados quedan cerrados (si el local
+ * cierra feriados) salvo que una fecha especial los abra.
  */
 export const horasDeLlegada = (config, fecha) => {
   if (!esFechaValida(fecha) || !config?.intervaloMinutos) return [];
+  if (cerradoPorFeriado(config, fecha)) return [];
   const dia =
     fechaEspecialDe(config, fecha) ||
     (config.horario || []).find((h) => h.dia === diaSemana(fecha));

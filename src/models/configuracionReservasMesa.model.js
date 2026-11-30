@@ -59,6 +59,8 @@ const ConfiguracionReservasMesaSchema = new Schema(
     sectores: { type: [SectorSchema], default: [] },
     horario: { type: [DiaHorarioSchema], default: [] },
     fechasEspeciales: { type: [FechaEspecialSchema], default: [] },
+    // Los feriados quedan cerrados salvo que se abran con una fecha especial
+    feriadosCerrados: { type: Boolean, default: true },
 
     intervaloMinutos: { type: Number, enum: [15, 30, 60, null], default: null },
     duracionMinutos: { type: Number, default: null }, // múltiplo de 15

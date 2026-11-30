@@ -5,11 +5,11 @@
 // bloqueo que se quita) y (2) cada 15 minutos con el cron, por si el lugar
 // se liberó de otra forma (más capacidad, una reserva editada...).
 import ListaEsperaMesa from "../../models/listaEsperaMesa.model.js";
-import ConfiguracionReservasMesa from "../../models/configuracionReservasMesa.model.js";
 import Empresa from "../../models/empresa.model.js";
 import { disponibilidadDelDia } from "./disponibilidad.js";
 import { CANAL_WEB } from "./reglas.js";
 import { hoyChile } from "./tiempo.js";
+import { cargarConfigMesa } from "./cargarConfigMesa.js";
 import { correoLugarDisponible } from "./correos.js";
 
 /** Anota (o actualiza) a una persona en la lista de espera de un día. */
@@ -35,7 +35,7 @@ const horasConLugar = async ({ empresaId, config, fecha, personas, ahora }) => {
  * las indicadas) y avisa a quienes ya tienen lugar. Devuelve cuántos avisó.
  */
 export const revisarListaEspera = async (empresaId, fechas = null, ahora = new Date()) => {
-  const config = await ConfiguracionReservasMesa.findOne({ empresa: empresaId }).lean();
+  const config = await cargarConfigMesa(empresaId);
   if (!config?.listaEspera?.activa || !config.reservasWebActivas) return 0;
 
   const empresa = await Empresa.findById(empresaId)
