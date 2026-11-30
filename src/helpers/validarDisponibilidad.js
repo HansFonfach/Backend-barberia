@@ -76,7 +76,14 @@ export const validarDisponibilidad = async ({
     }
   }
 
-  // 2) 👇 NUEVO: horas extra
+  // 2) 👇 NUEVO: horas extra ("inicio libre": desde su hora de inicio el
+  // servicio puede terminar hasta el cierre del día o el fin de la extra)
+  const cierreDia = horariosDelDia.reduce((max, h) => {
+    if (!h.horaFin) return max;
+    const f = dayjs.tz(`${fecha} ${h.horaFin}`, "YYYY-MM-DD HH:mm", "America/Santiago");
+    return !max || f.isAfter(max) ? f : max;
+  }, null);
+
   if (!bloqueValido) {
     for (const he of horasExtraDelDia) {
       if (!he.horaFin) continue;
@@ -92,11 +99,14 @@ export const validarDisponibilidad = async ({
         "America/Santiago",
       );
 
+      const limite = cierreDia && cierreDia.isAfter(fin) ? cierreDia : fin;
       if (
-        inicioReservaChile.isSameOrAfter(ini) &&
-        finReservaChile.isSameOrBefore(fin)
+        (inicioReservaChile.isSameOrAfter(ini) &&
+          finReservaChile.isSameOrBefore(fin)) ||
+        (inicioReservaChile.isSame(ini) &&
+          finReservaChile.isSameOrBefore(limite))
       ) {
-        bloqueValido = { inicio: ini, fin };
+        bloqueValido = { inicio: ini, fin: limite };
         break;
       }
     }

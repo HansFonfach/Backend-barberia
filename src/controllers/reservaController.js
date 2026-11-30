@@ -420,7 +420,15 @@ export const createReserva = async (req, res) => {
     }
 
     let bloqueValido = null;
-    let esHoraExtra = false;
+
+    // Cierre del día (la hora de fin más tarde de sus horarios): una hora
+    // extra es un "inicio libre" y el servicio puede pasarse del fin de la
+    // hora extra mientras termine antes del cierre (ver getHorasDisponibles).
+    const cierreDiaReserva = horariosDelDia.reduce((max, h) => {
+      if (!h.horaFin) return max;
+      const f = dayjs.tz(`${fecha} ${h.horaFin}`, "YYYY-MM-DD HH:mm", "America/Santiago");
+      return !max || f.isAfter(max) ? f : max;
+    }, null);
 
     // 👇 Primero revisamos las horas extra — tienen prioridad
     for (const he of horasExtraDelDia) {
@@ -437,12 +445,15 @@ export const createReserva = async (req, res) => {
         "America/Santiago",
       );
 
-      if (
-        inicioReservaChile.isSameOrAfter(ini) &&
-        finReservaChile.isSameOrBefore(fin)
-      ) {
-        bloqueValido = { inicio: ini, fin };
-        esHoraExtra = true;
+      const limiteExtra =
+        cierreDiaReserva && cierreDiaReserva.isAfter(fin) ? cierreDiaReserva : fin;
+      const dentroDeLaExtra =
+        inicioReservaChile.isSameOrAfter(ini) && finReservaChile.isSameOrBefore(fin);
+      const desdeElInicioDeLaExtra =
+        inicioReservaChile.isSame(ini) && finReservaChile.isSameOrBefore(limiteExtra);
+
+      if (dentroDeLaExtra || desdeElInicioDeLaExtra) {
+        bloqueValido = { inicio: ini, fin: dentroDeLaExtra ? fin : limiteExtra };
         break;
       }
     }
@@ -550,31 +561,15 @@ export const createReserva = async (req, res) => {
       })),
     );
 
-    if (esHoraExtra) {
-      const CAPACIDAD_HORA_EXTRA = 2;
+    // Las horas extra también son de 1 cupo: nunca se cruzan con otra reserva
+    for (const r of reservasDelDia) {
+      const ini = dayjs(r.fecha).tz("America/Santiago");
+      const fin = ini.add(r.duracion, "minute");
 
-      // 👇 Solo contar reservas que EMPIEZAN exactamente a la misma hora,
-      // no las que simplemente se solapan en el tiempo
-      const mismaHoraExacta = reservasDelDia.filter((r) => {
-        const ini = dayjs(r.fecha).tz("America/Santiago");
-        return ini.isSame(inicioReservaChile);
-      });
-
-      if (mismaHoraExacta.length >= CAPACIDAD_HORA_EXTRA) {
+      if (inicioReservaChile.isBefore(fin) && finReservaChile.isAfter(ini)) {
         return res.status(400).json({
-          message: "Ya se alcanzó el cupo máximo para este horario extra",
+          message: "La hora ya está ocupada",
         });
-      }
-    } else {
-      for (const r of reservasDelDia) {
-        const ini = dayjs(r.fecha).tz("America/Santiago");
-        const fin = ini.add(r.duracion, "minute");
-
-        if (inicioReservaChile.isBefore(fin) && finReservaChile.isAfter(ini)) {
-          return res.status(400).json({
-            message: "La hora ya está ocupada",
-          });
-        }
       }
     }
 

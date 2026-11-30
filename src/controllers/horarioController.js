@@ -416,8 +416,6 @@ export const getHorasDisponibles = async (req, res) => {
       .map((e) => e.horaInicio);
 
     const horasExtra = excepciones.filter((e) => e.tipo === "extra");
-    // 👇 NUEVO: set de horas que son "extra" (capacidad 2), para consultarlo rápido
-    const horasExtraSet = new Set(horasExtra.map((he) => he.horaInicio));
 
     /* ================= HORAS DISPONIBLES ================= */
     const horasDisponibles = new Set();
@@ -597,6 +595,13 @@ export const getHorasDisponibles = async (req, res) => {
 
     const horasExtraHabilitadas = new Set(); // 👈 nuevo
 
+    // Hora de cierre del día (la más tarde de sus horarios)
+    const cierreDia = horariosDelDia.reduce((max, h) => {
+      if (!h.horaFin) return max;
+      const fin = dayjs.tz(`${fecha} ${h.horaFin}`, "YYYY-MM-DD HH:mm", TZ);
+      return !max || fin.isAfter(max) ? fin : max;
+    }, null);
+
     horasExtra.forEach((he) => {
       if (!he.horaInicio || !he.horaFin) return;
       if (he.serviciosPermitidos?.length > 0) {
@@ -616,12 +621,35 @@ export const getHorasDisponibles = async (req, res) => {
         "YYYY-MM-DD HH:mm",
         TZ,
       );
-      const finServicioEnExtra = inicioExtra.add(duracionServicio, "minute");
+      // Hora extra = "inicio libre": desde esta hora se puede reservar
+      // cualquier servicio permitido, siempre que termine antes del cierre
+      // del día (o del fin de la hora extra, si es más tarde) y que no choque
+      // con otra reserva ni con un bloqueo (salvo el de esta misma hora: la
+      // hora extra la abre).
+      const limite =
+        cierreDia && cierreDia.isAfter(finExtra) ? cierreDia : finExtra;
+      const finServicio = inicioExtra.add(duracionServicio, "minute");
+      if (finServicio.isAfter(limite)) return;
 
-      if (finServicioEnExtra.isSameOrBefore(finExtra)) {
-        horasDisponibles.add(he.horaInicio);
-        horasExtraHabilitadas.add(he.horaInicio); // 👈 nuevo
-      }
+      const ocupaciones = [
+        ...reservas.map((r) => {
+          const ini = dayjs(r.fecha).tz(TZ);
+          return { ini, fin: ini.add(Number(r.duracion) || 30, "minute") };
+        }),
+        ...horasBloqueadas
+          .filter((h) => h !== he.horaInicio)
+          .map((h) => {
+            const ini = dayjs.tz(`${fecha} ${h}`, "YYYY-MM-DD HH:mm", TZ);
+            return { ini, fin: ini.add(30, "minute") };
+          }),
+      ];
+      const choca = ocupaciones.some(
+        (o) => o.ini.isBefore(finServicio) && o.fin.isAfter(inicioExtra),
+      );
+      if (choca) return;
+
+      horasDisponibles.add(he.horaInicio);
+      horasExtraHabilitadas.add(he.horaInicio);
     });
 
     /* ================= RESPUESTA FINAL ================= */
@@ -666,8 +694,6 @@ export const getHorasDisponibles = async (req, res) => {
       )
         return acc;
 
-      // 👇 NUEVO: capacidad 2 si es hora extra, 1 si es normal
-      const capacidad = horasExtraSet.has(hora) ? 2 : 1;
       const ocupadas = conteoReservasPorHora[hora] || 0;
 
       const precioEspecialHora = resolverPrecioEspecial(
@@ -1126,7 +1152,9 @@ const _contarSolapamientos = (hora, fecha, reservas, duracionSlot = 30) => {
   }).length;
 };
 
-const CAPACIDAD_EXTRA = 2; // 1 normal + 1 extra, igual que en getHorasDisponibles
+// Una hora extra es un inicio libre de 1 cupo (ya no hay 2 reservas en
+// paralelo), igual que en getHorasDisponibles.
+const CAPACIDAD_EXTRA = 1;
 
 export const getHorasProfesionalPorDia = async (req, res) => {
   try {
