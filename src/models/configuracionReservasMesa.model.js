@@ -33,6 +33,20 @@ const DiaHorarioSchema = new Schema(
   { _id: false },
 );
 
+// Fecha puntual que reemplaza el horario semanal ese día: abrir un día que
+// normalmente está cerrado (ej. lunes de diciembre) o cerrar uno que
+// normalmente se abre (ej. un feriado). Ver services/reservasMesa/fechasEspeciales.js
+const FechaEspecialSchema = new Schema(
+  {
+    fecha: { type: String, required: true }, // "YYYY-MM-DD", día de Chile
+    abierto: { type: Boolean, default: false },
+    desde: { type: String, default: null },
+    hasta: { type: String, default: null },
+    motivo: { type: String, default: "", maxlength: 120 },
+  },
+  { _id: false },
+);
+
 const ConfiguracionReservasMesaSchema = new Schema(
   {
     empresa: {
@@ -44,6 +58,7 @@ const ConfiguracionReservasMesaSchema = new Schema(
 
     sectores: { type: [SectorSchema], default: [] },
     horario: { type: [DiaHorarioSchema], default: [] },
+    fechasEspeciales: { type: [FechaEspecialSchema], default: [] },
 
     intervaloMinutos: { type: Number, enum: [15, 30, 60, null], default: null },
     duracionMinutos: { type: Number, default: null }, // múltiplo de 15

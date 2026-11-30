@@ -27,6 +27,9 @@ import { escaparRegex, limpiarTexto, normalizarTelefono } from "../services/rese
 import { registrarClienteDeReserva } from "../services/reservasMesa/clientes.js";
 import { revisarListaEsperaEnSegundoPlano } from "../services/reservasMesa/listaEspera.js";
 import ListaEsperaMesa from "../models/listaEsperaMesa.model.js";
+import Feriado from "../models/feriados.js";
+import { estadoDelDia, validarFechaEspecial } from "../services/reservasMesa/fechasEspeciales.js";
+import dayjs from "dayjs";
 import {
   correoReservaCliente,
   correoReservaCancelada,
@@ -168,6 +171,99 @@ const buscarBloqueo = (req) => {
   const { id } = req.params;
   if (!mongoose.isValidObjectId(id)) return null;
   return BloqueoReservaMesa.findOne({ _id: id, empresa: req.usuario.empresaId }).lean();
+};
+
+/* ─────────── Fechas especiales (abrir o cerrar un día puntual) ─────────── */
+
+const DIAS_FERIADOS = 200; // feriados que se muestran hacia adelante
+
+const fechasEspecialesParaPanel = async (empresa) => {
+  const config = await cargarConfig(empresa);
+  const hoy = hoyChile();
+  const fechas = (config?.fechasEspeciales || [])
+    .filter((f) => f.fecha >= hoy)
+    .sort((a, b) => a.fecha.localeCompare(b.fecha));
+
+  const feriadosDb = await Feriado.find({
+    activo: true,
+    fecha: {
+      $gte: dayjs.tz(hoy, "YYYY-MM-DD", "America/Santiago").startOf("day").toDate(),
+      $lte: dayjs.tz(sumarDias(hoy, DIAS_FERIADOS), "YYYY-MM-DD", "America/Santiago").endOf("day").toDate(),
+    },
+  })
+    .sort({ fecha: 1 })
+    .select("fecha nombre")
+    .lean();
+
+  const feriados = feriadosDb.map((f) => {
+    const fecha = dayjs(f.fecha).tz("America/Santiago").format("YYYY-MM-DD");
+    return { fecha, nombre: f.nombre, ...estadoDelDia(config, fecha) };
+  });
+
+  const conteos = await Promise.all(
+    fechas.map((f) =>
+      ReservaMesa.countDocuments({ empresa, fecha: f.fecha, estado: { $in: ESTADOS_QUE_OCUPAN } }),
+    ),
+  );
+
+  return {
+    fechas: fechas.map((f, i) => ({ ...f, ...estadoDelDia(config, f.fecha), reservas: conteos[i] })),
+    feriados,
+  };
+};
+
+export const listarFechasEspeciales = async (req, res) => {
+  try {
+    return res.json(await fechasEspecialesParaPanel(req.usuario.empresaId));
+  } catch (error) {
+    return fallo(res, "listar fechas especiales", error);
+  }
+};
+
+export const guardarFechaEspecial = async (req, res) => {
+  try {
+    const empresa = req.usuario.empresaId;
+    const { fecha } = req.params;
+    const { datos, error } = validarFechaEspecial(fecha, req.body);
+    if (error) return res.status(400).json({ message: error });
+    if (fecha < hoyChile()) return res.status(400).json({ message: "Esa fecha ya pasó" });
+
+    const existe = await ConfiguracionReservasMesa.exists({ empresa });
+    if (!existe) {
+      return res.status(400).json({ message: "Primero configura los horarios de las reservas" });
+    }
+
+    await ConfiguracionReservasMesa.updateOne({ empresa }, { $pull: { fechasEspeciales: { fecha } } });
+    await ConfiguracionReservasMesa.updateOne(
+      { empresa },
+      { $push: { fechasEspeciales: { $each: [datos], $sort: { fecha: 1 } } } },
+    );
+
+    // Abrir un día puede dar lugar a quienes están en lista de espera
+    if (datos.abierto) revisarListaEsperaEnSegundoPlano(empresa);
+
+    // Si se cierra un día con reservas tomadas, se avisa (no se cancelan solas)
+    const reservasEseDia = datos.abierto
+      ? 0
+      : await ReservaMesa.countDocuments({ empresa, fecha, estado: { $in: ESTADOS_QUE_OCUPAN } });
+
+    return res.json({ ...(await fechasEspecialesParaPanel(empresa)), reservasEseDia });
+  } catch (error) {
+    return fallo(res, "guardar fecha especial", error);
+  }
+};
+
+export const quitarFechaEspecial = async (req, res) => {
+  try {
+    const empresa = req.usuario.empresaId;
+    const { fecha } = req.params;
+    if (!esFechaValida(fecha)) return res.status(400).json({ message: "Fecha inválida" });
+    await ConfiguracionReservasMesa.updateOne({ empresa }, { $pull: { fechasEspeciales: { fecha } } });
+    revisarListaEsperaEnSegundoPlano(empresa);
+    return res.json(await fechasEspecialesParaPanel(empresa));
+  } catch (error) {
+    return fallo(res, "quitar fecha especial", error);
+  }
 };
 
 export const listarBloqueos = async (req, res) => {

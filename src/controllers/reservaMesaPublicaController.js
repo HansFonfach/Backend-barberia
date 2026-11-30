@@ -90,6 +90,13 @@ export const info = async (req, res) => {
             hasta,
             diasEspeciales: await diasEspeciales(empresa._id, hoy, hasta),
             diasAbiertos: config.horario.filter((d) => d.abierto).map((d) => d.dia),
+            // Fechas puntuales que cambian el horario semanal (abrir un lunes, cerrar un feriado)
+            fechasAbiertas: (config.fechasEspeciales || [])
+              .filter((f) => f.abierto && f.fecha >= hoy && f.fecha <= hasta)
+              .map((f) => f.fecha),
+            fechasCerradas: (config.fechasEspeciales || [])
+              .filter((f) => !f.abierto && f.fecha >= hoy && f.fecha <= hasta)
+              .map((f) => f.fecha),
             toleranciaMinutos: config.toleranciaMinutos,
             mensajePublico: config.mensajePublico,
             mensajeCumpleanos: config.mensajeCumpleanos,

@@ -14,6 +14,9 @@ import {
   eliminarBloqueo,
   afectadasDeBloqueo,
   cancelarAfectadas,
+  listarFechasEspeciales,
+  guardarFechaEspecial,
+  quitarFechaEspecial,
   disponibilidad,
   reservasDelDia,
   listarReservas,
@@ -69,6 +72,10 @@ const admin = [validarToken, verificarModulo("reservasMesas"), verificarRol()];
 
 router.get("/configuracion", ...personal, obtenerConfiguracion);
 router.put("/configuracion", ...admin, guardarConfiguracion);
+
+router.get("/fechas-especiales", ...admin, listarFechasEspeciales);
+router.put("/fechas-especiales/:fecha", ...admin, guardarFechaEspecial);
+router.delete("/fechas-especiales/:fecha", ...admin, quitarFechaEspecial);
 
 router.get("/bloqueos", ...personal, listarBloqueos);
 router.post("/bloqueos", ...admin, crearBloqueo);

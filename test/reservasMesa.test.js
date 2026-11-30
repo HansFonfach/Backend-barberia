@@ -16,6 +16,7 @@ import {
 import { calcularDisponibilidad, buscarAlternativas, cupoLibre } from "../src/services/reservasMesa/disponibilidad.js";
 import { validarCambioEstado, puedeTransicionar, ocupaCupo } from "../src/services/reservasMesa/transiciones.js";
 import { normalizarTelefono, generarCodigo, diferencias } from "../src/services/reservasMesa/utilidades.js";
+import { validarFechaEspecial } from "../src/services/reservasMesa/fechasEspeciales.js";
 
 const TERRAZA = "64b000000000000000000001";
 const SALON = "64b000000000000000000002";
@@ -69,6 +70,33 @@ test("faltantes de configuración", () => {
 test("horas de llegada según horario e intervalo", () => {
   assert.deepEqual(horasDeLlegada(config(), VIERNES), ["19:00", "19:30", "20:00", "20:30", "21:00", "21:30", "22:00"]);
   assert.deepEqual(horasDeLlegada(config(), "2026-10-22"), []); // jueves cerrado
+});
+
+test("fechas especiales: abrir un día cerrado y cerrar uno abierto", () => {
+  const JUEVES = "2026-10-22"; // normalmente cerrado
+  const c = config({
+    fechasEspeciales: [
+      { fecha: JUEVES, abierto: true, desde: "20:00", hasta: "21:00" },
+      { fecha: VIERNES, abierto: false, desde: null, hasta: null },
+    ],
+  });
+  assert.deepEqual(horasDeLlegada(c, JUEVES), ["20:00", "20:30", "21:00"]);
+  assert.deepEqual(horasDeLlegada(c, VIERNES), []);
+  assert.deepEqual(horasDeLlegada(c, "2026-10-30"), ["19:00", "19:30", "20:00", "20:30", "21:00", "21:30", "22:00"]); // otro viernes, normal
+  const v = validarSolicitud({ config: c, fecha: JUEVES, hora: "20:30", personas: 4, sectorId: TERRAZA, ahora: AHORA });
+  assert.equal(v.ok, true);
+  const cerrado = validarSolicitud({ config: c, fecha: VIERNES, hora: "20:00", personas: 4, sectorId: TERRAZA, ahora: AHORA });
+  assert.equal(cerrado.ok, false);
+});
+
+test("validarFechaEspecial", () => {
+  assert.equal(validarFechaEspecial("2026-12-14", { abierto: true, desde: "19:00", hasta: "23:00" }).datos.abierto, true);
+  assert.ok(validarFechaEspecial("2026-12-14", { abierto: true, desde: "19:00" }).error);
+  assert.ok(validarFechaEspecial("2026-12-14", { abierto: true, desde: "23:00", hasta: "19:00" }).error);
+  assert.deepEqual(validarFechaEspecial("2026-12-08", { abierto: false, motivo: "Feriado" }).datos, {
+    fecha: "2026-12-08", abierto: false, desde: null, hasta: null, motivo: "Feriado",
+  });
+  assert.ok(validarFechaEspecial("8-12-2026", { abierto: false }).error);
 });
 
 test("validarSolicitud: caso válido en el panel", () => {
