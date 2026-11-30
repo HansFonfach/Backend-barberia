@@ -10,6 +10,7 @@
 import PlanSuscripcion from "../models/planSuscripcion.model.js";
 import Suscripcion from "../models/suscripcion.model.js";
 import Empresa from "../models/empresa.model.js";
+import { ajustarDuracionSuscripcionesDePlan } from "../utils/ajustarDuracionSuscripciones.js";
 
 const camposEditables = [
   "nombre",
@@ -142,8 +143,9 @@ export const listarPlanesSuscripcion = async (req, res) => {
 };
 
 /* =======================================================
-   🟡 Actualizar plan (no afecta suscripciones ya creadas: esas
-   quedaron con su propia "foto" del plan al momento de suscribirse)
+   🟡 Actualizar plan. Las suscripciones ya creadas mantienen su "foto"
+   del plan, salvo una cosa: si se ALARGA la duración, las que siguen
+   vigentes pasan a la nueva duración (ver ajustarDuracionSuscripciones).
 ======================================================= */
 export const actualizarPlanSuscripcion = async (req, res) => {
   try {
@@ -161,18 +163,36 @@ export const actualizarPlanSuscripcion = async (req, res) => {
       return res.status(400).json({ message: errorValidacion });
     }
 
+    const duracionAntes = Number(plan.duracionDias);
+
     for (const campo of camposEditables) {
       if (req.body[campo] !== undefined) plan[campo] = req.body[campo];
     }
 
     await plan.save();
 
+    let suscripcionesAjustadas = 0;
+    if (Number(plan.duracionDias) > duracionAntes) {
+      try {
+        const ajustadas = await ajustarDuracionSuscripcionesDePlan(plan);
+        suscripcionesAjustadas = ajustadas.length;
+      } catch (e) {
+        console.error("No se pudo ajustar la duración de las suscripciones:", e);
+      }
+    }
+
     // Solo un plan destacado por negocio
     if (plan.destacado) {
       await PlanSuscripcion.updateMany({ empresa: plan.empresa, _id: { $ne: plan._id } }, { $set: { destacado: false } });
     }
 
-    return res.json({ message: "Plan actualizado correctamente", plan });
+    return res.json({
+      message: suscripcionesAjustadas
+        ? `Plan actualizado correctamente. ${suscripcionesAjustadas} suscripción(es) vigente(s) pasaron a ${plan.duracionDias} días.`
+        : "Plan actualizado correctamente",
+      plan,
+      suscripcionesAjustadas,
+    });
   } catch (error) {
     console.error("Error al actualizar plan de suscripción:", error);
     return res
