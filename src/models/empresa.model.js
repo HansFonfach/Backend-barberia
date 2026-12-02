@@ -201,6 +201,9 @@ const EmpresaSchema = new mongoose.Schema({
   anticipacionMinima: { type: Number, default: 30 }, // minutos mínimos antes de reservar
   anticipacionMaxima: { type: Number, default: 15 }, // días máximos hacia adelante (ya tienes diasMostradosCalendario, podrían unificarse)
   mensajeBienvenida: { type: String, default: "" }, // texto personalizado en la página pública
+  // Título del recuadro de servicios destacados en la página pública
+  // (vacío = "Servicios destacados"). Lo elige cada negocio en Configuración.
+  tituloDestacados: { type: String, default: "", trim: true, maxlength: 40 },
 
   // Política de cancelación
   politicaCancelacion: {
