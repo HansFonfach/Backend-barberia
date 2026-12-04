@@ -14,7 +14,9 @@ import {
   darDeBajaPorToken,
   MAX_DESTINATARIOS_POR_PROMOCION,
 } from "../services/reservasMesa/clientes.js";
-import { correoPromocion } from "../services/reservasMesa/correos.js";
+import { correoPromocion, correoCumpleanos, correoResumenMensual } from "../services/reservasMesa/correos.js";
+import { datosResumenMensual, mesAnterior } from "../services/reservasMesa/automatizaciones.js";
+import { hoyChile } from "../services/reservasMesa/tiempo.js";
 import { esEmailValido, limpiarTexto } from "../services/reservasMesa/utilidades.js";
 
 const fallo = (res, accion, error) => {
@@ -174,6 +176,49 @@ export const enviarPrueba = async (req, res) => {
     return res.json({ message: `Prueba enviada a ${email}` });
   } catch (error) {
     return fallo(res, "prueba de promoción", error);
+  }
+};
+
+/* ─────────── Cumpleaños automáticos y resumen del mes: pruebas ─────────── */
+
+/** POST /reservas-mesa/cumpleanos/prueba { email, asunto, mensaje } */
+export const pruebaCumpleanos = async (req, res) => {
+  try {
+    const mensaje = limpiarTexto(req.body.mensaje, 1000);
+    if (!mensaje) return res.status(400).json({ message: "Escribe el mensaje del saludo" });
+    const email = String(req.body.email || "").trim().toLowerCase();
+    if (!esEmailValido(email)) return res.status(400).json({ message: "Ingresa un correo válido para la prueba" });
+
+    const empresa = await empresaParaCorreo(req.usuario.empresaId);
+    const ok = await correoCumpleanos({ nombre: req.usuario.nombre || "", email }, empresa, {
+      asunto: limpiarTexto(req.body.asunto, 120),
+      mensaje,
+      prueba: true,
+    });
+    if (!ok) return res.status(502).json({ message: "No se pudo enviar el correo de prueba" });
+    return res.json({ message: `Prueba enviada a ${email}` });
+  } catch (error) {
+    return fallo(res, "prueba de cumpleaños", error);
+  }
+};
+
+/**
+ * POST /reservas-mesa/resumen-mensual/prueba { email, mes? }
+ * Envía el resumen de un mes (por defecto el anterior) y devuelve los números.
+ */
+export const pruebaResumenMensual = async (req, res) => {
+  try {
+    const email = String(req.body.email || "").trim().toLowerCase();
+    if (!esEmailValido(email)) return res.status(400).json({ message: "Ingresa un correo válido para la prueba" });
+    const mes = /^\d{4}-\d{2}$/.test(req.body.mes || "") ? req.body.mes : mesAnterior(hoyChile().slice(0, 7));
+
+    const empresa = await empresaParaCorreo(req.usuario.empresaId);
+    const datos = await datosResumenMensual(req.usuario.empresaId, mes);
+    const ok = await correoResumenMensual(email, empresa, datos, { prueba: true });
+    if (!ok) return res.status(502).json({ message: "No se pudo enviar el resumen de prueba" });
+    return res.json({ message: `Resumen de prueba enviado a ${email}`, datos });
+  } catch (error) {
+    return fallo(res, "prueba de resumen mensual", error);
   }
 };
 

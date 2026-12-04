@@ -24,7 +24,7 @@ import {
 import { ESTADOS_QUE_OCUPAN } from "../services/reservasMesa/transiciones.js";
 import { esFechaValida, esHoraValida, hoyChile, sumarDias } from "../services/reservasMesa/tiempo.js";
 import { escaparRegex, limpiarTexto, normalizarTelefono } from "../services/reservasMesa/utilidades.js";
-import { registrarClienteDeReserva } from "../services/reservasMesa/clientes.js";
+import { registrarClienteDeReserva, leerCumpleanosCliente } from "../services/reservasMesa/clientes.js";
 import { revisarListaEsperaEnSegundoPlano } from "../services/reservasMesa/listaEspera.js";
 import ListaEsperaMesa from "../models/listaEsperaMesa.model.js";
 import Feriado from "../models/feriados.js";
@@ -620,6 +620,7 @@ export const crear = async (req, res) => {
           empresaId,
           reserva: r.reserva,
           aceptaPromociones: req.body.aceptaPromociones === true,
+          cumpleanos: leerCumpleanosCliente(req.body.cumpleCliente),
           origen: "panel",
           actorNombre: actorDe(req).nombre,
         }),

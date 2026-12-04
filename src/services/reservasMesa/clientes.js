@@ -24,9 +24,33 @@ const idEmpresa = (empresaId) => new mongoose.Types.ObjectId(String(empresaId));
  * promociones, queda registrado cuándo y por dónde. Si no marcó la casilla,
  * NO se le quita un permiso que haya dado antes.
  */
-export const registrarClienteDeReserva = async ({ empresaId, reserva, aceptaPromociones = false, origen, actorNombre = "" }) => {
+/**
+ * Cumpleaños del cliente que viene en el body ({ dia, mes }). Devuelve null
+ * si no viene o no es una fecha válida (solo día y mes, sin año).
+ */
+export const leerCumpleanosCliente = (valor) => {
+  const dia = Number(valor?.dia);
+  const mes = Number(valor?.mes);
+  if (!Number.isInteger(dia) || !Number.isInteger(mes) || mes < 1 || mes > 12) return null;
+  const maximo = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][mes - 1];
+  if (dia < 1 || dia > maximo) return null;
+  return { dia, mes };
+};
+
+export const registrarClienteDeReserva = async ({
+  empresaId,
+  reserva,
+  aceptaPromociones = false,
+  origen,
+  actorNombre = "",
+  cumpleanos = null, // { dia, mes } (opcional): no borra uno que ya tenía
+}) => {
   const c = reserva.cliente;
   const set = { nombre: c.nombre, telefono: c.telefono, ...(c.email ? { email: c.email } : {}) };
+  if (cumpleanos) {
+    set["cumpleanos.dia"] = cumpleanos.dia;
+    set["cumpleanos.mes"] = cumpleanos.mes;
+  }
   if (aceptaPromociones) {
     Object.assign(set, {
       "promociones.acepta": true,

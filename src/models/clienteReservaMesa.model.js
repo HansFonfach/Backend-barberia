@@ -25,6 +25,15 @@ const ClienteReservaMesaSchema = new Schema(
       actualizadoPor: { type: String, default: "" }, // "cliente (web)", nombre del usuario del panel...
     },
 
+    // Cumpleaños (solo día y mes, sin año): para el saludo automático, que
+    // solo se envía si el cliente aceptó promociones. saludadoAnio evita
+    // mandarlo dos veces el mismo año.
+    cumpleanos: {
+      dia: { type: Number, min: 1, max: 31, default: null },
+      mes: { type: Number, min: 1, max: 12, default: null },
+      saludadoAnio: { type: Number, default: null },
+    },
+
     // Para el link "no quiero recibir más promociones" de cada correo
     tokenBaja: { type: String, required: true, unique: true },
   },
@@ -33,5 +42,6 @@ const ClienteReservaMesaSchema = new Schema(
 
 ClienteReservaMesaSchema.index({ empresa: 1, telefonoNormalizado: 1 }, { unique: true });
 ClienteReservaMesaSchema.index({ empresa: 1, "promociones.acepta": 1 });
+ClienteReservaMesaSchema.index({ empresa: 1, "cumpleanos.mes": 1, "cumpleanos.dia": 1 });
 
 export default mongoose.model("ClienteReservaMesa", ClienteReservaMesaSchema, "clientesReservaMesa");

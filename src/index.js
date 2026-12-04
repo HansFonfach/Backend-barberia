@@ -15,6 +15,7 @@ import recordatorioPagoCron from "./cron/recordatoriosPagoCron.js";
 import { iniciarCronMembresiaClase } from "./cron/membresiaClaseCron.js";
 import { iniciarCronEntrenamientoPersonal } from "./cron/entrenamientoPersonalCron.js";
 import { iniciarCronRecordatorioReservasMesa } from "./cron/recordatorioReservaMesaCron.js";
+import { iniciarCronAutomatizacionesMesa } from "./cron/automatizacionesMesaCron.js";
 import { iniciarCronCanchas } from "./cron/canchasCron.js";
 import { iniciarCronPruebaGratis } from "./cron/pruebaGratisCron.js";
 import { iniciarCronFeriados } from "./cron/feriadosCron.js";
@@ -41,6 +42,7 @@ const startServer = async () => {
   iniciarCronMembresiaClase();
   iniciarCronEntrenamientoPersonal();
   iniciarCronRecordatorioReservasMesa();
+  iniciarCronAutomatizacionesMesa(); // cumpleaños y resumen del mes (mesas)
   iniciarCronCanchas();
   iniciarCronPruebaGratis();
   iniciarCronFeriados(); // feriados de Chile del año en curso y el siguiente

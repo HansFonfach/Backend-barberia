@@ -46,6 +46,8 @@ import {
   campanas,
   crearCampana,
   enviarPrueba,
+  pruebaCumpleanos,
+  pruebaResumenMensual,
   infoBaja,
   darDeBaja,
 } from "../controllers/reservaMesaClientesController.js";
@@ -97,6 +99,8 @@ router.patch("/clientes/:telefono/promociones", ...admin, cambiarPromociones);
 router.get("/campanas", ...admin, campanas);
 router.post("/campanas", ...admin, crearCampana);
 router.post("/campanas/prueba", ...admin, enviarPrueba);
+router.post("/cumpleanos/prueba", ...admin, pruebaCumpleanos);
+router.post("/resumen-mensual/prueba", ...admin, pruebaResumenMensual);
 
 router.get("/", ...personal, listarReservas);
 router.post("/", ...personal, crear);

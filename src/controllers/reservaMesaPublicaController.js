@@ -18,7 +18,7 @@ import { esFechaValida, hoyChile, sumarDias } from "../services/reservasMesa/tie
 import { entradaHistorial, esEmailValido, hashToken, limpiarTexto } from "../services/reservasMesa/utilidades.js";
 import { whatsappAvisoLocal } from "../services/reservasMesa/whatsapp.js";
 import { anotarEnListaEspera, revisarListaEsperaEnSegundoPlano } from "../services/reservasMesa/listaEspera.js";
-import { registrarClienteDeReserva } from "../services/reservasMesa/clientes.js";
+import { registrarClienteDeReserva, leerCumpleanosCliente } from "../services/reservasMesa/clientes.js";
 import {
   correoReservaCliente,
   correoAvisoLocal,
@@ -235,6 +235,7 @@ export const reservarPublico = async (req, res) => {
           empresaId: empresa._id,
           reserva,
           aceptaPromociones: req.body.aceptaPromociones === true,
+          cumpleanos: leerCumpleanosCliente(req.body.cumpleCliente),
           origen: "web",
         }),
       );

@@ -113,6 +113,22 @@ const ConfiguracionReservasMesaSchema = new Schema(
       },
     },
 
+    // Saludo automático de cumpleaños por correo, X días antes, a los
+    // clientes que dejaron su cumpleaños y aceptaron promociones
+    cumpleanosAuto: {
+      activo: { type: Boolean, default: false },
+      diasAntes: { type: Number, default: 15 },
+      asunto: { type: String, default: "", maxlength: 120 },
+      mensaje: { type: String, default: "", maxlength: 1000 },
+    },
+
+    // Resumen del mes por correo al dueño (el día 1, del mes anterior)
+    resumenMensual: {
+      activo: { type: Boolean, default: true },
+      correo: { type: String, default: "", trim: true, lowercase: true },
+      ultimoEnviado: { type: String, default: "" }, // "YYYY-MM" (evita repetirlo)
+    },
+
     // Qué puede hacer el personal que no es admin
     permisosPersonal: {
       cancelar: { type: Boolean, default: false },

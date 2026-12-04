@@ -221,3 +221,76 @@ export const correoLugarDisponible = async (inscripcion, empresa, horas = []) =>
     return false;
   }
 };
+
+/* ─────────── Cumpleaños automáticos ─────────── */
+
+/**
+ * Saludo de cumpleaños (es una promoción: solo a quien aceptó recibirlas,
+ * con el mismo link para darse de baja). Devuelve true si se envió.
+ */
+export const correoCumpleanos = (cliente, empresa, { asunto, mensaje, prueba = false }) =>
+  correoPromocion(cliente, empresa, {
+    asunto: asunto || "🎂 ¡Se acerca tu cumpleaños!",
+    mensaje,
+    prueba,
+  });
+
+/* ─────────── Resumen del mes (al dueño) ─────────── */
+
+const MESES_TITULO = MESES.map((m) => m.charAt(0).toUpperCase() + m.slice(1));
+const num = (n) => Number(n || 0).toLocaleString("es-CL");
+const variacion = (actual, anterior) => {
+  if (!anterior) return "";
+  const p = Math.round(((actual - anterior) / anterior) * 100);
+  if (p === 0) return `<span style="color:#888;">igual que el mes anterior</span>`;
+  const color = p > 0 ? "#1b873f" : "#c0392b";
+  return `<span style="color:${color};">${p > 0 ? "▲" : "▼"} ${Math.abs(p)}% vs. mes anterior</span>`;
+};
+
+/** Resumen del mes del local. `d` viene de datosResumenMensual (automatizaciones.js). */
+export const correoResumenMensual = async (to, empresa, d, { prueba = false } = {}) => {
+  const [anio, mes] = d.mes.split("-").map(Number);
+  const titulo = `${MESES_TITULO[mes - 1]} ${anio}`;
+  const tarjeta = (valor, etiqueta, extra = "") =>
+    `<td style="padding:6px;width:50%;"><div style="background:#f6f6f6;border-radius:8px;padding:14px;">
+      <div style="font-size:24px;font-weight:bold;color:#1a1a1a;">${valor}</div>
+      <div style="font-size:13px;color:#555;">${etiqueta}</div>${extra ? `<div style="font-size:12px;margin-top:4px;">${extra}</div>` : ""}
+    </div></td>`;
+  const filas = (lista, unidad) =>
+    lista
+      .map(
+        (x) =>
+          `<tr><td style="padding:6px 0;color:#333;">${esc(x.nombre)}</td><td style="padding:6px 0;text-align:right;font-weight:bold;">${num(x.valor)} ${unidad}</td></tr>`,
+      )
+      .join("");
+
+  const html = layout(
+    empresa,
+    `${prueba ? `<p style="background:#fff3cd;border-radius:6px;padding:8px 12px;font-size:13px;">Resumen de prueba.</p>` : ""}
+     <h2 style="margin:0 0 4px;font-size:20px;">Tu resumen de ${titulo}</h2>
+     <p style="margin:0 0 16px;color:#666;">Así le fue a tus reservas de mesa el mes pasado.</p>
+     <table width="100%" cellpadding="0" cellspacing="0" border="0">
+       <tr>${tarjeta(num(d.reservas), "reservas", variacion(d.reservas, d.anterior.reservas))}${tarjeta(num(d.personas), "personas reservaron", variacion(d.personas, d.anterior.personas))}</tr>
+       <tr>${tarjeta(num(d.llegaron), "reservas llegaron")}${tarjeta(`${d.porcentajeNoLlego}%`, "no llegaron", `${num(d.noLlegaron)} reserva${d.noLlegaron === 1 ? "" : "s"}`)}</tr>
+       <tr>${tarjeta(num(d.porWeb), "reservaron por la web", `${d.reservas ? Math.round((d.porWeb / d.reservas) * 100) : 0}% del total`)}${tarjeta(num(d.cumpleanos), "cumpleaños celebrados")}</tr>
+     </table>
+     ${d.diasFuertes.length ? `<p style="margin:20px 0 6px;font-weight:bold;">Tus días más llenos</p><table width="100%" style="font-size:14px;">${filas(d.diasFuertes, "personas")}</table>` : ""}
+     ${d.porSector.length ? `<p style="margin:20px 0 6px;font-weight:bold;">Por sector</p><table width="100%" style="font-size:14px;">${filas(d.porSector, "personas")}</table>` : ""}
+     <p style="margin:20px 0 6px;font-weight:bold;">Tus clientes</p>
+     <p style="margin:0;font-size:14px;color:#333;">${num(d.clientes)} clientes distintos: <b>${num(d.clientesNuevos)}</b> vinieron por primera vez y <b>${num(d.clientes - d.clientesNuevos)}</b> volvieron.${d.nuevosPromociones ? ` ${num(d.nuevosPromociones)} se sumaron a tu lista de promociones.` : ""}</p>
+     ${d.frecuentes.length ? `<p style="margin:16px 0 6px;font-weight:bold;">Los que más reservaron</p><table width="100%" style="font-size:14px;">${filas(d.frecuentes, "reservas")}</table>` : ""}
+     ${d.canceladas ? `<p style="margin:16px 0 0;font-size:13px;color:#888;">Además se cancelaron ${num(d.canceladas)} reserva${d.canceladas === 1 ? "" : "s"}.</p>` : ""}
+     <p style="margin:24px 0 0;"><a href="${BASE_URL}/${esc(empresa.slug)}/admin/reservas-mesa-agenda" style="display:inline-block;padding:12px 22px;background:#1a1a1a;color:#ffffff;text-decoration:none;border-radius:6px;font-weight:bold;">Ver mi agenda</a></p>`,
+  );
+  try {
+    const r = await sendBaseEmail({ to, subject: `📊 Tu resumen de ${titulo} · ${empresa.nombre}`, html });
+    if (r?.error) {
+      console.error("❌ Resend rechazó el resumen mensual:", r.error);
+      return false;
+    }
+    return true;
+  } catch (e) {
+    console.error("❌ Error enviando resumen mensual:", e.message);
+    return false;
+  }
+};

@@ -39,6 +39,8 @@ export const configuracionVacia = () => ({
     confirmacion: { activo: false, horasAntes: null },
   },
   permisosPersonal: { cancelar: false, forzarSobrecupo: false },
+  cumpleanosAuto: { activo: false, diasAntes: 15, asunto: "", mensaje: "" },
+  resumenMensual: { activo: true, correo: "" },
 });
 
 /**
@@ -191,6 +193,28 @@ export const validarConfiguracion = (body = {}) => {
     cancelar: !!body.permisosPersonal?.cancelar,
     forzarSobrecupo: !!body.permisosPersonal?.forzarSobrecupo,
   };
+
+  // ── Cumpleaños automáticos ──
+  const diasCumple = entero(body.cumpleanosAuto?.diasAntes ?? 15, 0, 60);
+  if (!diasCumple.ok) return { error: "Los días antes del cumpleaños deben ser entre 0 y 60" };
+  datos.cumpleanosAuto = {
+    activo: !!body.cumpleanosAuto?.activo,
+    diasAntes: diasCumple.valor ?? 15,
+    asunto: limpiarTexto(body.cumpleanosAuto?.asunto, 120),
+    mensaje: limpiarTexto(body.cumpleanosAuto?.mensaje, 1000),
+  };
+  if (datos.cumpleanosAuto.activo && !datos.cumpleanosAuto.mensaje) {
+    return { error: "Escribe el mensaje del saludo de cumpleaños" };
+  }
+
+  // ── Resumen del mes (al dueño) ──
+  const correoResumen = limpiarTexto(body.resumenMensual?.correo, 120).toLowerCase();
+  if (correoResumen && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correoResumen)) {
+    return { error: "Revisa el correo que recibe el resumen del mes" };
+  }
+  // $set con notación de punto para no borrar "ultimoEnviado"
+  datos["resumenMensual.activo"] = body.resumenMensual?.activo !== false;
+  datos["resumenMensual.correo"] = correoResumen;
 
   if (datos.reservasWebActivas) {
     const faltan = faltantesConfiguracion(datos, CANAL_WEB).filter((f) => f !== "Reservas web activadas");
