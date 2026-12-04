@@ -157,6 +157,18 @@ const ReservaSchema = new Schema(
       duracion: Number,
     },
 
+    // Módulo "sucursales": dónde es la atención (null en negocios sin
+    // sucursales). La copia sirve para correos/avisos aunque después se
+    // edite o desactive la sucursal.
+    sucursal: { type: Schema.Types.ObjectId, ref: "Sucursal", default: null },
+    sucursalSnapshot: {
+      nombre: String,
+      direccion: String,
+      comuna: String,
+      ciudad: String,
+      mapaUrl: String,
+    },
+
     // PRODUCTOS VENDIDOS
     productos: [
       {

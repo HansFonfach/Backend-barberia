@@ -1,7 +1,47 @@
 import barberoServicioModel from "../models/barberoServicio.model.js";
+import mongoose from "mongoose";
+import Sucursal from "../models/sucursal.model.js";
+import { servicioEnSucursal, precioBaseEnSucursal } from "../utils/sucursales.js";
+
 import empresaModel from "../models/empresa.model.js";
 import Servicio from "../models/servicio.model.js";
 import { calcularPrecioServicio } from "../utils/calcularPreciosServicios.js";
+
+/**
+ * Módulo "sucursales": valida dónde se ofrece el servicio y sus precios por
+ * sucursal (solo sucursales del mismo negocio). Devuelve null si no vino
+ * nada (no se toca lo guardado), o { error }.
+ */
+const leerSucursalesServicio = async (body, empresaId) => {
+  if (body.sucursales === undefined && body.preciosSucursal === undefined) return null;
+  const validas = new Set(
+    (await Sucursal.find({ empresa: empresaId }).select("_id").lean()).map((s) => String(s._id)),
+  );
+  const datos = {};
+  if (body.sucursales !== undefined) {
+    const lista = Array.isArray(body.sucursales) ? body.sucursales.map(String) : [];
+    if (lista.some((id) => !mongoose.isValidObjectId(id) || !validas.has(id))) {
+      return { error: "Hay una sucursal que no existe" };
+    }
+    datos.sucursales = [...new Set(lista)];
+  }
+  if (body.preciosSucursal !== undefined) {
+    const lista = Array.isArray(body.preciosSucursal) ? body.preciosSucursal : [];
+    const precios = [];
+    for (const p of lista) {
+      if (p?.precio === "" || p?.precio === null || p?.precio === undefined) continue; // vacío = precio general
+      const precio = Number(p.precio);
+      if (!validas.has(String(p?.sucursal)) || !Number.isFinite(precio) || precio < 0) {
+        return { error: "Revisa los precios por sucursal" };
+      }
+      if (!precios.some((x) => String(x.sucursal) === String(p.sucursal))) {
+        precios.push({ sucursal: p.sucursal, precio: Math.round(precio) });
+      }
+    }
+    datos.preciosSucursal = precios;
+  }
+  return datos;
+};
 
 /**
  * Obtener todos los servicios de la empresa del usuario
@@ -38,12 +78,16 @@ export const createServicio = async (req, res) => {
         .json({ message: "No se pudo identificar la empresa del usuario" });
     }
 
+    const porSucursal = await leerSucursalesServicio(req.body, empresaId);
+    if (porSucursal?.error) return res.status(400).json({ message: porSucursal.error });
+
     const servicio = await Servicio.create({
       empresa: empresaId, // ✅ aquí se asigna correctamente
       nombre,
       descripcion,
       precio,
       instrucciones,
+      ...(porSucursal || {}),
     });
 
     res.status(201).json(servicio);
@@ -96,6 +140,12 @@ export const updateServicio = async (req, res) => {
     if (["", "destacado", "principal"].includes(destacado)) {
       servicio.destacado = destacado;
     }
+
+    // Módulo "sucursales": dónde se ofrece y precio por sucursal (si viene)
+    const porSucursal = await leerSucursalesServicio(req.body, req.usuario.empresaId);
+    if (porSucursal?.error) return res.status(400).json({ message: porSucursal.error });
+    if (porSucursal?.sucursales) servicio.sucursales = porSucursal.sucursales;
+    if (porSucursal?.preciosSucursal) servicio.preciosSucursal = porSucursal.preciosSucursal;
 
     if (
       descuento?.fechaInicio &&
@@ -169,7 +219,7 @@ export const deleteServicio = async (req, res) => {
 
 export const getServiciosPublicos = async (req, res) => {
   const { slug } = req.params;
-  const { fecha } = req.query;
+  const { fecha, sucursal: sucursalParam } = req.query;
 
   console.log(fecha);
 
@@ -215,12 +265,28 @@ export const getServiciosPublicos = async (req, res) => {
 
     const fechaReserva = fecha ? new Date(fecha) : null;
 
-    const servicios = Object.values(serviciosMap).map((s) => ({
-      ...s,
-      precioFinal: calcularPrecioServicio(s, fechaReserva),
-      duracionMin: Math.min(...s.duraciones),
-      duracionMax: Math.max(...s.duraciones),
-    }));
+    // Módulo "sucursales": con ?sucursal=<id o slug> solo los servicios que se
+    // ofrecen ahí, con el precio de esa sucursal
+    let sucursalElegida = null;
+    if (empresa.modulos?.sucursales && sucursalParam) {
+      sucursalElegida = await Sucursal.findOne({
+        empresa: empresa._id,
+        activa: true,
+        ...(mongoose.isValidObjectId(sucursalParam) ? { _id: sucursalParam } : { slug: String(sucursalParam) }),
+      }).lean();
+    }
+
+    const servicios = Object.values(serviciosMap)
+      .filter((s) => !sucursalElegida || servicioEnSucursal(s, sucursalElegida._id))
+      .map((s) => {
+        const base = sucursalElegida ? { ...s, precio: precioBaseEnSucursal(s, sucursalElegida._id) } : s;
+        return {
+          ...base,
+          precioFinal: calcularPrecioServicio(base, fechaReserva),
+          duracionMin: Math.min(...s.duraciones),
+          duracionMax: Math.max(...s.duraciones),
+        };
+      });
     servicios.sort((a, b) => a.precioFinal - b.precioFinal);
 
     res.json({

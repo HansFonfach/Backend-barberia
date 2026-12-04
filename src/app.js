@@ -14,6 +14,7 @@ import planSaasRoutes from "./routes/planSaasRoutes.js";
 import cookieParser from "cookie-parser";
 import testRoutes from "./routes/testRoutes.js";
 import feriadoRoutes from "./routes/feriadoRoutes.js";
+import sucursalRoutes from "./routes/sucursalRoutes.js";
 
 import notificacionRoutes from "./routes/notificacionRoutes.js";
 import pagosRoutes from "./routes/pagoRoutes.js";
@@ -91,6 +92,7 @@ app.use("/webhook", webhookRoutes);
 app.use("/plan-saas", planSaasRoutes);
 app.use("/test", testRoutes);
 app.use("/feriados", feriadoRoutes);
+app.use("/sucursales", sucursalRoutes); // módulo "sucursales" (y jornadas por fecha)
 app.use("/notificaciones", notificacionRoutes);
 app.use("/pagos", pagosRoutes);
 app.use("/canjes", canjeRoutes);

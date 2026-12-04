@@ -176,7 +176,7 @@ export const actualizarEmpresa = async (req, res) => {
     for (const campo of [
       "_id", "estado", "estadoSuscripcion", "cuotaMensual", "historialPagos",
       "ultimoPago", "proximoPago", "fechaPago", "suspendidaDesde", "motivoSuspension",
-      "creadoEn", "modulos", "giftcards",
+      "creadoEn", "modulos", "giftcards", "onboarding", "limiteSucursales",
     ]) {
       delete data[campo];
     }

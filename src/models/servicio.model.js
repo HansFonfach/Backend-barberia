@@ -40,6 +40,20 @@ const servicioSchema = new Schema({
     default: "",
   },
 
+  // Módulo "sucursales": dónde se ofrece (vacío = en todas) y precio propio
+  // por sucursal (si una sucursal no aparece, usa el precio general).
+  sucursales: [{ type: mongoose.Schema.Types.ObjectId, ref: "Sucursal" }],
+  preciosSucursal: {
+    type: [
+      {
+        _id: false,
+        sucursal: { type: mongoose.Schema.Types.ObjectId, ref: "Sucursal", required: true },
+        precio: { type: Number, required: true, min: 0 },
+      },
+    ],
+    default: [],
+  },
+
   instrucciones: { type: String, default: null },
   cuidados: { type: String, default: null },
 

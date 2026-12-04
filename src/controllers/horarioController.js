@@ -15,6 +15,17 @@ import horarioModel from "../models/horario.model.js";
 import empresaModel from "../models/empresa.model.js";
 import feriadoEmpresaModel from "../models/feriadoEmpresa.model.js";
 import { resolverPrecioEspecial } from "../utils/precioEspecial.js";
+import Sucursal from "../models/sucursal.model.js";
+import mongoose from "mongoose";
+import {
+  contextoSucursales,
+  horariosEfectivosDelDia,
+  horariosDeSucursal,
+  servicioEnSucursal,
+  sucursalActiva,
+  sucursalDe,
+  precioFinalEnSucursal,
+} from "../utils/sucursales.js";
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
@@ -118,6 +129,8 @@ export const getHorasDisponibles = async (req, res) => {
   try {
     const { id: barberoId } = req.params;
     const { fecha, servicioId } = req.query;
+    // "principal" = la sucursal principal (ej. reagendar una reserva sin sucursal)
+    const sucursalIdPedido = req.query.sucursalId || null;
     const usuario = req.usuario;
     const rolUsuario = req.usuario?.rol;
 
@@ -160,6 +173,8 @@ export const getHorasDisponibles = async (req, res) => {
 
     /* ================= EMPRESA ================= */
     const empresaDoc = await empresaModel.findById(barbero.empresa);
+    // Módulo "sucursales": null si el negocio no lo usa (todo igual que antes)
+    const ctxSuc = await contextoSucursales(empresaDoc);
 
     /* ================= FERIADOS =================
        El catálogo de feriados (fecha/nombre) sigue siendo compartido por
@@ -293,9 +308,13 @@ export const getHorasDisponibles = async (req, res) => {
     }
 
     const diaSemana = fechaConsulta.day();
-    let horariosDelDia = barbero.horariosDisponibles.filter(
-      (h) => Number(h.diaSemana) === diaSemana,
-    );
+    // Horario semanal de ese día o, con sucursales, su jornada por fecha
+    let { horarios: horariosDelDia } = await horariosEfectivosDelDia({
+      ctx: ctxSuc,
+      barberoDoc: barbero,
+      fecha,
+      diaSemana,
+    });
 
     // Un feriado con horario propio REEMPLAZA el horario semanal normal
     // de ese día (no se combinan — es un horario aparte, como pidió el
@@ -315,8 +334,40 @@ export const getHorasDisponibles = async (req, res) => {
           colacionFin: null,
           duracionBloque: horariosDelDia[0]?.duracionBloque || 30,
           horasAncla: [],
+          sucursal: horariosDelDia[0]?.sucursal || null,
         },
       ];
+    }
+
+    /* ================= SUCURSAL =================
+       Con sucursales, el cliente elige primero dónde atenderse: solo se
+       ofrecen horas si ese día el profesional atiende en esa sucursal y el
+       servicio se ofrece ahí. Sin sucursalId (front antiguo) no se filtra:
+       la reserva queda en la sucursal donde atiende ese día. */
+    let sucursalDelDia = ctxSuc && horariosDelDia[0] ? sucursalDe(ctxSuc, horariosDelDia[0]) : null;
+    const sucursalId =
+      ctxSuc && sucursalIdPedido === "principal" ? ctxSuc.principalId : sucursalIdPedido;
+    if (ctxSuc && sucursalId) {
+      if (!sucursalActiva(ctxSuc, sucursalId)) {
+        return res.status(400).json({ message: "Esa sucursal no está disponible" });
+      }
+      if (!servicioEnSucursal(barberoServicio.servicio, sucursalId)) {
+        return res.json({ fecha, horas: [], mensaje: "Este servicio no se ofrece en esta sucursal" });
+      }
+      const atiendeEseDia = horariosDelDia.length > 0;
+      horariosDelDia = horariosDeSucursal(ctxSuc, horariosDelDia, sucursalId);
+      if (atiendeEseDia && !horariosDelDia.length) {
+        return res.json({ fecha, horas: [], mensaje: "Este día atiende en otra sucursal" });
+      }
+      // Día sin horario (solo horas extra): las horas extra son de la principal
+      if (!atiendeEseDia && String(sucursalId) !== ctxSuc.principalId) {
+        return res.json({ fecha, horas: [], mensaje: "Este día no atiende en esta sucursal" });
+      }
+      sucursalDelDia = String(sucursalId);
+    }
+    // Una sucursal desactivada no recibe reservas
+    if (ctxSuc && sucursalDelDia && !sucursalActiva(ctxSuc, sucursalDelDia)) {
+      return res.json({ fecha, horas: [], mensaje: "Este día atiende en una sucursal que no está disponible" });
     }
 
     // Un día sin horario semanal puede tener horas extra creadas a mano
@@ -711,9 +762,11 @@ export const getHorasDisponibles = async (req, res) => {
       const precio =
         precioEspecialHora != null
           ? precioEspecialHora
-          : servicioDoc?.calcularPrecioFinal
-            ? servicioDoc.calcularPrecioFinal(inicio.toDate())
-            : Number(servicioDoc?.precio ?? 0);
+          : ctxSuc && (sucursalDelDia || ctxSuc.principalId)
+            ? precioFinalEnSucursal(servicioDoc, sucursalDelDia || ctxSuc.principalId, inicio.toDate())
+            : servicioDoc?.calcularPrecioFinal
+              ? servicioDoc.calcularPrecioFinal(inicio.toDate())
+              : Number(servicioDoc?.precio ?? 0);
 
       acc.push({
         hora,
@@ -730,6 +783,9 @@ export const getHorasDisponibles = async (req, res) => {
       horas,
       diasPermitidos: suscripcionActiva ? diasVisibilidadSuscripcion : diasPermitidos,
       esFeriado: trabajaFeriado, // 👈
+      ...(ctxSuc
+        ? { sucursal: sucursalDelDia || ctxSuc.principalId }
+        : {}),
       nombreFeriado: trabajaFeriado ? feriado.nombre : null, // 👈
     });
   } catch (error) {
@@ -750,6 +806,7 @@ export const createHorario = async (req, res) => {
       colacionFin,
       duracionBloque,
       horasAncla, // 👈 nuevo campo opcional
+      sucursal, // módulo "sucursales" (opcional): dónde atiende ese día
     } = req.body;
 
     if (
@@ -769,6 +826,17 @@ export const createHorario = async (req, res) => {
     const colacionInicioFinal = sinColacion ? null : colacionInicio;
     const colacionFinFinal = sinColacion ? null : colacionFin;
 
+    // Sucursal del día: solo una sucursal del mismo negocio; si no, principal (null)
+    let sucursalFinal = null;
+    if (sucursal) {
+      const barberoEmp = await Usuario.findById(barbero).select("empresa").lean();
+      const existe =
+        mongoose.isValidObjectId(sucursal) &&
+        (await Sucursal.exists({ _id: sucursal, empresa: barberoEmp?.empresa }));
+      if (!existe) return res.status(400).json({ message: "La sucursal elegida no existe" });
+      sucursalFinal = sucursal;
+    }
+
     let horario = await Horario.findOne({ barbero, diaSemana });
 
     if (horario) {
@@ -777,6 +845,8 @@ export const createHorario = async (req, res) => {
       horario.horaFin = horaFin;
       horario.colacionInicio = colacionInicioFinal;
       horario.colacionFin = colacionFinFinal;
+      // Solo se cambia si viene en el body (el front sin sucursales no lo manda)
+      if (sucursal !== undefined) horario.sucursal = sucursalFinal;
       horario.duracionBloque = duracionBloque || horario.duracionBloque;
 
       // ✅ Solo actualiza horasAncla si viene en el body
@@ -800,6 +870,7 @@ export const createHorario = async (req, res) => {
       horaFin,
       colacionInicio: colacionInicioFinal,
       colacionFin: colacionFinFinal,
+      sucursal: sucursalFinal,
       duracionBloque,
       // ✅ Solo incluye horasAncla si viene y es array válido
       ...(Array.isArray(horasAncla) && { horasAncla }),
@@ -1192,9 +1263,18 @@ export const getHorasProfesionalPorDia = async (req, res) => {
     const empresaDoc = await empresaModel.findById(barbero.empresa);
     const diaSemana = fechaConsulta.day();
 
-    const horariosDelDia = barbero.horariosDisponibles.filter(
-      (h) => Number(h.diaSemana) === diaSemana,
-    );
+    // Con sucursales, una jornada por fecha reemplaza el horario semanal
+    const ctxSuc = await contextoSucursales(empresaDoc);
+    const { horarios: horariosDelDia, jornada } = await horariosEfectivosDelDia({
+      ctx: ctxSuc,
+      barberoDoc: barbero,
+      fecha,
+      diaSemana,
+    });
+    const sucursalDelDia =
+      ctxSuc && horariosDelDia[0]
+        ? ctxSuc.sucursales.find((s) => String(s._id) === sucursalDe(ctxSuc, horariosDelDia[0])) || null
+        : null;
 
     // ─── FERIADO ───
     const feriado = await verificarFeriadoConComportamiento(fecha);
@@ -1552,6 +1632,9 @@ export const getHorasProfesionalPorDia = async (req, res) => {
       esFeriado: !!feriado,
       nombreFeriado: feriado?.nombre,
       sinHorario: horariosDelDia.length === 0,
+      ...(sucursalDelDia
+        ? { sucursal: { _id: sucursalDelDia._id, nombre: sucursalDelDia.nombre, activa: sucursalDelDia.activa }, esJornada: !!jornada }
+        : {}),
       horas: _ordenar(resultado),
     });
   } catch (error) {

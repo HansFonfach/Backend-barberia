@@ -65,6 +65,7 @@ const EmpresaSchema = new mongoose.Schema({
     entrenamientoPersonal: { type: Boolean, default: false }, // bitácora de entrenamiento libre + sugerencia del día (uso personal, no depende de clasesGrupales)
     reservasMesas: { type: Boolean, default: false }, // bares/restaurantes: reservas de mesa por sector con control de capacidad
     canchas: { type: Boolean, default: false }, // recintos deportivos: arriendo de cancha completa o media, por hora
+    sucursales: { type: Boolean, default: false }, // un negocio que atiende en varias sucursales (ver models/sucursal.model.js)
     // En el futuro puedes agregar: recetas, derivaciones, etc.
   },
 
@@ -263,6 +264,17 @@ const EmpresaSchema = new mongoose.Schema({
   // panel de super-admin, no confundir con "pagos" de arriba (eso es
   // abono/depósito que la empresa le cobra a SUS clientes).
   cuotaMensual: { type: Number, default: 0 },
+  // Cuántas sucursales puede crear el negocio por su cuenta (módulo "sucursales").
+  // Lo define el superadmin según el plan; para una más hay que subirlo.
+  limiteSucursales: { type: Number, default: 3, min: 1 },
+
+  // Asistente de primer ingreso del panel (ver onboardingController.js).
+  // Solo los negocios nuevos nacen con pendiente: true.
+  onboarding: {
+    pendiente: { type: Boolean, default: false },
+    omitido: { type: Boolean, default: false },
+    completadoEn: { type: Date, default: null },
+  },
 
   // Registro de cada pago que la empresa le hizo a Hans. Se usa para calcular
   // ganancias reales por mes (no solo "cuotaMensual x empresas activas"), y

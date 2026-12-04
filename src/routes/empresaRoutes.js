@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { estadoOnboarding, actualizarOnboarding } from "../controllers/onboardingController.js";
 import {
   actualizarEmpresa,
   actualizarLogoEmpresa,
@@ -27,6 +28,9 @@ router.post(
 router.post("/registro-negocio", limitarRegistroNegocio, registroPublicoEmpresa);
 
 router.get("/slug/:slug", getEmpresaPorSlug);
+// Asistente de primer ingreso (antes de "/:id")
+router.get("/onboarding", validarToken, verificarRol("esAdmin"), estadoOnboarding);
+router.patch("/onboarding", validarToken, verificarRol("esAdmin"), actualizarOnboarding);
 router.get("/publicas", getEmpresasPublicas);
 router.put(
   "/:empresaId/logo",

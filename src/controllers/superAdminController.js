@@ -335,7 +335,7 @@ export const resumenGanancias = async (req, res) => {
                         utils/edicionEmpresa.js)
 ===================================================== */
 const CAMPOS_DETALLE =
-  "nombre slug rubro tipo correo telefono direccion ciudad rutEmpresa logo estado estadoSuscripcion plan trial cuotaMensual fechaPago ultimoPago proximoPago suspendidaDesde motivoSuspension modulos moduloProductos permiteSuscripcion directorioVisible notasSuperAdmin pagoAutomatico creadoEn";
+  "nombre slug rubro tipo correo telefono direccion ciudad rutEmpresa logo estado estadoSuscripcion plan trial cuotaMensual limiteSucursales onboarding fechaPago ultimoPago proximoPago suspendidaDesde motivoSuspension modulos moduloProductos permiteSuscripcion directorioVisible notasSuperAdmin pagoAutomatico creadoEn";
 
 const fichaEmpresa = async (id) => {
   const empresa = await Empresa.findById(id)

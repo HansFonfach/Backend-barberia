@@ -17,6 +17,14 @@ const horarioSchema = new mongoose.Schema(
     colacionInicio: { type: String },
     colacionFin: { type: String },
 
+    // Módulo "sucursales": dónde atiende ese día de la semana.
+    // null = sucursal principal (y siempre null para negocios sin sucursales).
+    sucursal: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Sucursal",
+      default: null,
+    },
+
     duracionBloque: {
       type: Number,
       required: true,

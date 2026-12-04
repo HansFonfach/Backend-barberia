@@ -1,6 +1,7 @@
 import barberoServicioModel from "../models/barberoServicio.model.js";
 import servicioModel from "../models/servicio.model.js";
 import usuarioModel from "../models/usuario.model.js";
+import { servicioEnSucursal } from "../utils/sucursales.js";
 
 export const asignarServiciosBarbero = async (req, res) => {
   try {
@@ -62,16 +63,19 @@ export const asignarServiciosBarbero = async (req, res) => {
 export const obtenerServiciosDeBarbero = async (req, res) => {
   try {
     const { barberoId } = req.params;
+    // Módulo "sucursales": con ?sucursal=<id> solo los que se ofrecen ahí
+    const { sucursal } = req.query;
 
     const servicios = await barberoServicioModel
       .find({
         barbero: barberoId,
         activo: true,
       })
-      .populate("servicio", "nombre descripcion");
+      .populate("servicio", "nombre descripcion sucursales");
 
     const response = servicios
       .filter((s) => s.servicio)
+      .filter((s) => !sucursal || servicioEnSucursal(s.servicio, sucursal))
       .map((s) => ({
         id: s._id,
         servicioId: s.servicio._id,

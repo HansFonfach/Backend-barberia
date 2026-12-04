@@ -31,6 +31,16 @@ import { buscarClienteBloqueado, esRolPersonal, respuestaBloqueo } from "../util
 import reservaModel from "../models/reserva.model.js";
 import productoModel from "../models/producto.Model.js";
 import { obtenerPrecioEspecial } from "../utils/precioEspecial.js";
+import {
+  contextoSucursales,
+  horariosEfectivosDelDia,
+  servicioEnSucursal,
+  sucursalActiva,
+  sucursalDe,
+  precioFinalEnSucursal,
+  snapshotSucursal,
+  textoSucursal,
+} from "../utils/sucursales.js";
 import { evaluarCodigoDescuento } from "../utils/codigoDescuento.js";
 import { consumoGiftcardValido, esCodigoGiftcard, evaluarGiftcard } from "../utils/giftcards.js";
 
@@ -314,6 +324,38 @@ export const createReserva = async (req, res) => {
     // extra puntual, en cuyo caso ese manda. Si no hay ninguno (el caso
     // normal, hoy el único), sigue exactamente el cálculo de siempre.
     const servicioDoc = barberoServicio.servicio;
+
+    /* =============================
+       SUCURSAL (módulo "sucursales")
+       La reserva queda en la sucursal donde el profesional atiende ese día
+       (horario semanal o jornada por fecha). Si el cliente eligió una
+       sucursal, tiene que coincidir. Sin el módulo, nada de esto corre.
+    ============================== */
+    const ctxSuc = await contextoSucursales(empresaDoc);
+    const { horarios: horariosEfectivos } = await horariosEfectivosDelDia({
+      ctx: ctxSuc,
+      barberoDoc,
+      fecha,
+      diaSemana,
+    });
+    let sucursalReserva = null;
+    if (ctxSuc) {
+      const idDelDia = horariosEfectivos[0] ? sucursalDe(ctxSuc, horariosEfectivos[0]) : ctxSuc.principalId;
+      if (req.body.sucursal && String(req.body.sucursal) !== idDelDia) {
+        return res.status(400).json({
+          code: "OTRA_SUCURSAL",
+          message: "Ese día el profesional atiende en otra sucursal",
+        });
+      }
+      sucursalReserva = sucursalActiva(ctxSuc, idDelDia);
+      if (!sucursalReserva) {
+        return res.status(400).json({ message: "Esa sucursal no está disponible" });
+      }
+      if (!servicioEnSucursal(servicioDoc, idDelDia)) {
+        return res.status(400).json({ message: "Este servicio no se ofrece en esa sucursal" });
+      }
+    }
+
     const precioEspecial = await obtenerPrecioEspecial(
       barbero,
       servicio,
@@ -322,9 +364,11 @@ export const createReserva = async (req, res) => {
     let precioServicio =
       precioEspecial != null
         ? precioEspecial
-        : servicioDoc?.calcularPrecioFinal
-          ? servicioDoc.calcularPrecioFinal(inicioReservaChile.toDate())
-          : Number(servicioDoc?.precio ?? 0);
+        : sucursalReserva
+          ? precioFinalEnSucursal(servicioDoc, sucursalReserva._id, inicioReservaChile.toDate())
+          : servicioDoc?.calcularPrecioFinal
+            ? servicioDoc.calcularPrecioFinal(inicioReservaChile.toDate())
+            : Number(servicioDoc?.precio ?? 0);
 
     // Código de descuento (opcional). Si no viene en el body no pasa nada y
     // el flujo es exactamente el de siempre. Si viene y no es válido, se
@@ -403,9 +447,8 @@ export const createReserva = async (req, res) => {
     /* =============================
        HORARIOS (normales + horas extra)
     ============================== */
-    const horariosDelDia = barberoDoc.horariosDisponibles.filter(
-      (h) => Number(h.diaSemana) === diaSemana,
-    );
+    // Semanal o, con sucursales, la jornada por fecha (calculado arriba)
+    const horariosDelDia = horariosEfectivos;
 
     const horasExtraDelDia = await excepcionHorarioModel.find({
       barbero,
@@ -517,7 +560,11 @@ export const createReserva = async (req, res) => {
     await getHorasDisponibles(
       {
         params: { id: barbero },
-        query: { fecha, servicioId: servicio },
+        query: {
+          fecha,
+          servicioId: servicio,
+          ...(sucursalReserva ? { sucursalId: String(sucursalReserva._id) } : {}),
+        },
         usuario: req.usuario,
       },
       {
@@ -642,6 +689,9 @@ export const createReserva = async (req, res) => {
       },
       ...(codigoAplicado ? { codigoDescuento: codigoAplicado } : {}),
       ...(giftcardAplicada ? { giftcard: giftcardAplicada } : {}),
+      ...(sucursalReserva
+        ? { sucursal: sucursalReserva._id, sucursalSnapshot: snapshotSucursal(sucursalReserva) }
+        : {}),
     });
 
     // Dos reservas con la misma giftcard al mismo tiempo: esta se deshace
@@ -707,9 +757,12 @@ export const createReserva = async (req, res) => {
       servicio: nombreServicio,
       duracion: duracionServicio,
       horaFin: finReservaChile.format("HH:mm"),
-      direccion: empresaDoc.direccion,
+      // Con sucursales: la dirección de la sucursal de la reserva
+      direccion: sucursalReserva
+        ? textoSucursal(snapshotSucursal(sucursalReserva))
+        : empresaDoc.direccion,
       horasLimite: empresaDoc.politicaCancelacion?.horasLimite ?? null,
-      telefonoEmpresa: empresaDoc.telefono ?? null,
+      telefonoEmpresa: sucursalReserva?.telefono || empresaDoc.telefono || null,
       // 👇 nuevo
       requiereAbono,
       montoAbono: abonoData.monto,
@@ -755,7 +808,8 @@ export const createReserva = async (req, res) => {
         nombreCliente: `${clienteDoc.nombre} ${clienteDoc.apellido}`,
         fecha,
         hora: horaFormateada,
-        servicio: nombreServicio,
+        // Con sucursales, la sucursal va junto al servicio (misma plantilla aprobada)
+        servicio: sucursalReserva ? `${nombreServicio} (${sucursalReserva.nombre})` : nombreServicio,
         telefonoCliente: clienteDoc.telefono,
         plantilla: "notificacion_reserva", //
       }).catch((err) =>
@@ -1552,6 +1606,10 @@ export const reagendarReserva = async (req, res) => {
       .findById(reservaOriginal.barbero)
       .populate("horariosDisponibles");
 
+    // Con sucursales, la reserva se mantiene en su sucursal (la principal si no tenía)
+    const ctxSuc = await contextoSucursales(reservaOriginal.empresa);
+    const sucursalReagendar = ctxSuc ? String(reservaOriginal.sucursal || ctxSuc.principalId) : null;
+
     // 2. Validar disponibilidad del nuevo slot
     const validacion = await validarDisponibilidad({
       barberoDoc,
@@ -1561,6 +1619,8 @@ export const reagendarReserva = async (req, res) => {
       hora,
       duracionServicio: reservaOriginal.duracion,
       excluirReservaId: reservaOriginal._id, // excluye la reserva actual de colisiones
+      ctxSucursales: ctxSuc,
+      sucursalId: sucursalReagendar,
     });
 
     if (!validacion.ok)
@@ -1610,6 +1670,12 @@ export const reagendarReserva = async (req, res) => {
         reagendadaEn: new Date(),
         reagendadaPor: adminId,
       },
+      ...(reservaOriginal.sucursal
+        ? {
+            sucursal: reservaOriginal.sucursal,
+            sucursalSnapshot: reservaOriginal.toObject().sucursalSnapshot,
+          }
+        : {}),
     });
 
     // 5. Enviar correo

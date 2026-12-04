@@ -27,6 +27,7 @@ const BLOQUEANTES = ["suspendido", "cancelado"];
 
 // Módulos que se pueden prender/apagar desde el panel
 export const MODULOS_EDITABLES = [
+  "sucursales",
   "canchas",
   "reservasMesas",
   "clasesGrupales",
@@ -100,6 +101,18 @@ export const construirCambiosEmpresa = (body = {}, actual = {}, { rubrosValidos 
     if (body.cuotaMensual === "" || body.cuotaMensual === null || Number.isNaN(n) || n < 0) {
       errores.push("La cuota mensual no es válida");
     } else set.cuotaMensual = Math.round(n);
+  }
+  // Asistente de primer ingreso: el superadmin puede volver a mostrarlo
+  if (viene("asistenteInicio")) {
+    const mostrar = body.asistenteInicio === true || body.asistenteInicio === "true";
+    set["onboarding.pendiente"] = mostrar;
+    set["onboarding.omitido"] = false;
+  }
+  // Cuántas sucursales puede crear el negocio (módulo "sucursales")
+  if (viene("limiteSucursales")) {
+    const n = Number(body.limiteSucursales);
+    if (Number.isInteger(n) && n >= 1 && n <= 50) set.limiteSucursales = n;
+    else errores.push("El límite de sucursales debe ser un número entre 1 y 50");
   }
   if (viene("fechaPago")) {
     if (body.fechaPago === "" || body.fechaPago === null) set.fechaPago = null;

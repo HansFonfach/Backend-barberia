@@ -96,6 +96,8 @@ export const registroPublicoEmpresa = async (req, res) => {
       plan: "trial",
       estadoSuscripcion: "trial",
       trial: { activo: true, inicio, fin },
+      // El admin ve el asistente de configuración inicial al entrar al panel
+      onboarding: { pendiente: true },
     });
 
     // ── Administrador ──

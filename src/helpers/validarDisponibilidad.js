@@ -3,6 +3,7 @@ import utc from "dayjs/plugin/utc.js";
 import timezone from "dayjs/plugin/timezone.js";
 import excepcionHorarioModel from "../models/excepcionHorario.model.js";
 import reservaModel from "../models/reserva.model.js";
+import { horariosEfectivosDelDia, horariosDeSucursal } from "../utils/sucursales.js";
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
@@ -15,6 +16,10 @@ export const validarDisponibilidad = async ({
   hora,
   duracionServicio,
   excluirReservaId = null,
+  // Módulo "sucursales" (opcionales): la nueva hora tiene que ser un día en
+  // que el profesional atiende en esa sucursal
+  ctxSucursales = null,
+  sucursalId = null,
 }) => {
   const horaFormateada = hora.length === 5 ? hora : `${hora}:00`;
   const inicioReservaChile = dayjs.tz(
@@ -39,9 +44,19 @@ export const validarDisponibilidad = async ({
     .toDate();
 
   // Horarios del día
-  const horariosDelDia = barberoDoc.horariosDisponibles.filter(
-    (h) => Number(h.diaSemana) === diaSemana,
-  );
+  let { horarios: horariosDelDia } = await horariosEfectivosDelDia({
+    ctx: ctxSucursales,
+    barberoDoc,
+    fecha,
+    diaSemana,
+  });
+  if (ctxSucursales && sucursalId) {
+    const atiende = horariosDelDia.length > 0;
+    horariosDelDia = horariosDeSucursal(ctxSucursales, horariosDelDia, sucursalId);
+    if (atiende && !horariosDelDia.length) {
+      return { ok: false, message: "Ese día el profesional atiende en otra sucursal" };
+    }
+  }
 
   // 👇 NUEVO: horas extra del día
   const horasExtraDelDia = await excepcionHorarioModel.find({
