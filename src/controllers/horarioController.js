@@ -425,8 +425,15 @@ export const getHorasDisponibles = async (req, res) => {
     for (const horario of horariosDelDia) {
       const intervalo = Number(horario.duracionBloque);
 
-      // ✅ Construir bloques de trabajo separando colación
-      const bloquesTrabajo = horario.colacionInicio
+      // ✅ Construir bloques de trabajo separando colación. Una colación
+      // vacía o de largo cero (ej. 14:00 a 14:00 = "no toma colación") no
+      // corta el día: antes partía la jornada en dos y un servicio largo que
+      // cruzaba esa hora (ej. 12:00 a 15:00) no cabía en ninguno de los dos.
+      const tieneColacion =
+        !!horario.colacionInicio &&
+        !!horario.colacionFin &&
+        horario.colacionFin > horario.colacionInicio;
+      const bloquesTrabajo = tieneColacion
         ? [
             {
               inicio: dayjs.tz(
@@ -757,14 +764,19 @@ export const createHorario = async (req, res) => {
       });
     }
 
+    // Sin colación: vacía o de largo cero (ej. 14:00 a 14:00) se guarda vacía
+    const sinColacion = !colacionInicio || !colacionFin || colacionFin <= colacionInicio;
+    const colacionInicioFinal = sinColacion ? null : colacionInicio;
+    const colacionFinFinal = sinColacion ? null : colacionFin;
+
     let horario = await Horario.findOne({ barbero, diaSemana });
 
     if (horario) {
       // 🔁 Actualizar horario base
       horario.horaInicio = horaInicio;
       horario.horaFin = horaFin;
-      horario.colacionInicio = colacionInicio;
-      horario.colacionFin = colacionFin;
+      horario.colacionInicio = colacionInicioFinal;
+      horario.colacionFin = colacionFinFinal;
       horario.duracionBloque = duracionBloque || horario.duracionBloque;
 
       // ✅ Solo actualiza horasAncla si viene en el body
@@ -786,8 +798,8 @@ export const createHorario = async (req, res) => {
       diaSemana,
       horaInicio,
       horaFin,
-      colacionInicio,
-      colacionFin,
+      colacionInicio: colacionInicioFinal,
+      colacionFin: colacionFinFinal,
       duracionBloque,
       // ✅ Solo incluye horasAncla si viene y es array válido
       ...(Array.isArray(horasAncla) && { horasAncla }),
